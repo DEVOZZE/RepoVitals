@@ -1,8 +1,8 @@
-# GitScope
+# RepoVitals
 
 > Turn a Git repository's history into engineering insight.
 
-GitScope is a command-line developer tool that analyzes Git repositories and
+RepoVitals is a command-line developer tool that analyzes Git repositories and
 extracts insights from commit history, contributors, branches, file activity,
 code hotspots, and overall repository health.
 
@@ -10,11 +10,11 @@ code hotspots, and overall repository health.
 
 ---
 
-## Why GitScope?
+## Why RepoVitals?
 
 Every repository records how a codebase actually evolves: who changes what,
 how often, and where the churn concentrates. That data is rarely examined
-because `git log` output is hard to read at scale. GitScope turns it into
+because `git log` output is hard to read at scale. RepoVitals turns it into
 structured insights a developer or team lead can act on.
 
 ## Objectives
@@ -48,7 +48,7 @@ structured insights a developer or team lead can act on.
 ## Project Structure
 
 ```
-GitScope/
+RepoVitals/
 ├── src/
 │   ├── __init__.py      # Package metadata (version, author)
 │   ├── main.py          # CLI entry point (argparse)

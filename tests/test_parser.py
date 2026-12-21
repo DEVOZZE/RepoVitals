@@ -21,7 +21,7 @@ def test_core_modules_are_importable(module):
     assert importlib.import_module(module) is not None
 
 
-def test_parser_uses_gitscope_program_name():
+def test_parser_uses_repovitals_program_name():
     assert build_parser().prog == PROG
 
 

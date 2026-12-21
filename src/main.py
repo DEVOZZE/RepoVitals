@@ -1,4 +1,4 @@
-"""Command-line entry point for GitScope.
+"""Command-line entry point for RepoVitals.
 
 Run from the project root with:
 
@@ -15,7 +15,7 @@ from collections.abc import Sequence
 
 from . import __version__
 
-PROG = "gitscope"
+PROG = "repovitals"
 
 
 def build_parser() -> argparse.ArgumentParser:
