@@ -1,6 +1,6 @@
 # Git Internals and the Extraction Approach
 
-> Day 2 research notes for RepoVitals. This document explains how Git stores
+> Research notes for RepoVitals. This document explains how Git stores
 > history, what each `git log` variant prints, where naive parsing breaks, and
 > the structured format and data model the parser will use.
 > **No parser is implemented yet.**
@@ -309,7 +309,7 @@ Each of these was reproduced in the demo repo.
 12. **Timezones.** `%ad` depends on `--date`, and `%at` throws away the
     offset. Only `%aI` / `%cI` keep both the instant and the local time.
 13. **Scale.** Large repos have 100k+ commits. Output should be streamed
-    rather than buffered as one giant string (relevant later, not Day 3).
+    rather than buffered as one giant string (a later concern).
 
 ---
 
@@ -374,7 +374,7 @@ Open decisions for that phase:
 - Merge policy: default to first-parent, or skip merges for churn metrics.
 - Rename threshold: Git's default 50% versus something lower.
 
-### 5.3 Parser rules (for Day 3)
+### 5.3 Parser rules
 
 1. Use `subprocess.run([...list...], capture_output=True, check=True)`:
    never `shell=True`, never `text=True`.
@@ -467,7 +467,7 @@ Design choices:
   Dropping one would be lossy and hard to add back later.
 - **`added: int | None`**: binary files are modeled honestly instead of
   being turned into a fake `0`.
-- **`files` defaults to empty**: metadata extraction (Day 3) and file
+- **`files` defaults to empty**: metadata extraction and file
   extraction (later) can ship separately.
 - **`subject` / `body` kept separate**: they map 1:1 to `%s` / `%b`, and
   `message` rebuilds the full text.

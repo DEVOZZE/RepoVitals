@@ -88,7 +88,7 @@ python -m pytest -v
 | Phase | Description | Status |
 |-------|-------------|--------|
 | Day 1 | Project structure, CLI skeleton, tests, docs | ✅ Complete |
-| Day 2 | Git internals research and extraction design ([docs/git-internals.md](docs/git-internals.md)) | ✅ Complete |
+| Research | Git internals research and extraction design ([docs/git-internals.md](docs/git-internals.md)) | ✅ Complete |
 | Next | Git history parsing | ⏳ Planned |
 
 The analysis engine is **not implemented yet**. The CLI currently supports
