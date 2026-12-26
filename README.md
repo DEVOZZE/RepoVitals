@@ -89,7 +89,15 @@ python -m pytest -v
 |-------|-------------|--------|
 | Day 1 | Project structure, CLI skeleton, tests, docs | ✅ Complete |
 | Research | Git internals research and extraction design ([docs/git-internals.md](docs/git-internals.md)) | ✅ Complete |
-| Next | Git history parsing | ⏳ Planned |
+| Parsing | Commit history parser (`src/git_parser.py`) | ✅ Complete |
+| Next | History analysis | ⏳ Planned |
 
 The analysis engine is **not implemented yet**. The CLI currently supports
-`--help` and `--version` only.
+`--help` and `--version` only; the parser is available from Python:
+
+```python
+from src.git_parser import iter_commits
+
+for commit in iter_commits("path/to/repo"):
+    print(commit.short_hash, commit.author.name, commit.subject)
+```
