@@ -55,7 +55,8 @@ RepoVitals/
 │   ├── git_parser.py    # Runs Git commands, parses raw output
 │   └── analyzer.py      # Computes insights from parsed data
 ├── tests/
-│   └── test_parser.py   # Unit tests
+│   ├── test_parser.py   # CLI and Git parser tests
+│   └── test_analyzer.py # Analytics tests
 ├── sample_repo/         # Fixture repository for testing (planned)
 ├── docs/                # Design notes and documentation
 ├── requirements.txt     # Development dependencies
@@ -78,6 +79,7 @@ python -m pip install -r requirements.txt
 # 3. Run the CLI
 python -m src.main --help
 python -m src.main --version
+python -m src.main analyze path/to/repo
 
 # 4. Run the tests
 python -m pytest -v
@@ -90,14 +92,17 @@ python -m pytest -v
 | Day 1 | Project structure, CLI skeleton, tests, docs | ✅ Complete |
 | Research | Git internals research and extraction design ([docs/git-internals.md](docs/git-internals.md)) | ✅ Complete |
 | Parsing | Commit history parser (`src/git_parser.py`) | ✅ Complete |
-| Next | History analysis | ⏳ Planned |
+| Analytics | Commit and contributor metrics (`src/analyzer.py`) | ✅ Complete |
+| Next | File activity and hotspots | ⏳ Planned |
 
-The analysis engine is **not implemented yet**. The CLI currently supports
-`--help` and `--version` only; the parser is available from Python:
+The `analyze` command prints commit and contributor metrics for the history
+reachable from `HEAD`. Dates are author dates in UTC, and contributors are
+identified by email. The same data is available from Python:
 
 ```python
+from src.analyzer import analyze_commits
 from src.git_parser import iter_commits
 
-for commit in iter_commits("path/to/repo"):
-    print(commit.short_hash, commit.author.name, commit.subject)
+analysis = analyze_commits(iter_commits("path/to/repo"))
+print(analysis.total_commits, analysis.average_commits_per_day)
 ```
