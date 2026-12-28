@@ -222,22 +222,35 @@ def _next_period(start: date, period: Period) -> date:
 
 
 def format_summary(
-    analysis: RepositoryAnalysis, *, max_contributors: int = 10, max_months: int = 12
+    analysis: RepositoryAnalysis,
+    *,
+    repository: str | None = None,
+    max_contributors: int = 10,
+    max_months: int = 12,
 ) -> str:
-    """Render the analysis as plain text, shortening long lists."""
-    lines = [
-        "RepoVitals Repository Analysis",
+    """Render the analysis as plain text sections, shortening long lists.
+
+    ``repository`` is an optional label, such as a path, shown at the top.
+    """
+    lines = ["RepoVitals Repository Analysis"]
+    if repository is not None:
+        lines.append(f"Repository: {_printable(repository)}")
+    lines += [
         "",
-        f"Total Commits: {analysis.total_commits}",
-        f"Contributors: {analysis.contributor_count}",
-        f"Most Active Contributor: {_format_most_active(analysis.most_active)}",
-        f"First Commit: {_format_date(analysis.first_commit_at)}",
-        f"Latest Commit: {_format_date(analysis.latest_commit_at)}",
-        f"Average Commits Per Day: {_format_average(analysis.average_commits_per_day)}",
+        "Overview",
+        f"  Total Commits: {analysis.total_commits}",
+        f"  Contributors: {analysis.contributor_count}",
+        f"  Most Active Contributor: {_format_most_active(analysis.most_active)}",
+        "",
+        "Activity",
+        f"  First Commit: {_format_date(analysis.first_commit_at)}",
+        f"  Latest Commit: {_format_date(analysis.latest_commit_at)}",
+        "  Average Commits Per Day: "
+        f"{_format_average(analysis.average_commits_per_day)}",
     ]
     if analysis.undated_commits:
         lines.append(
-            f"Commits Without a Usable Date: {analysis.undated_commits}"
+            f"  Commits Without a Usable Date: {analysis.undated_commits}"
             " (not in time-based metrics)"
         )
 
