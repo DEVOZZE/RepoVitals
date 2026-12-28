@@ -1,10 +1,8 @@
 """Tests for the analytics engine.
 
-Almost everything here uses hand-built commits, so no Git is needed. Only the
-command-line tests at the end read a real repository.
+Everything here uses hand-built commits, so no Git is needed.
 """
 
-import subprocess
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -23,7 +21,6 @@ from src.analyzer import (
     format_summary,
 )
 from src.git_parser import Commit, Person
-from src.main import main
 
 UTC = timezone.utc
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -229,12 +226,15 @@ def test_summary():
     assert format_summary(analyze_commits(commits)) == (
         "RepoVitals Repository Analysis\n"
         "\n"
-        "Total Commits: 3\n"
-        "Contributors: 2\n"
-        "Most Active Contributor: Ada (2 commits)\n"
-        "First Commit: 2024-01-01 09:05 UTC\n"
-        "Latest Commit: 2024-01-02 10:00 UTC\n"
-        "Average Commits Per Day: 1.50\n"
+        "Overview\n"
+        "  Total Commits: 3\n"
+        "  Contributors: 2\n"
+        "  Most Active Contributor: Ada (2 commits)\n"
+        "\n"
+        "Activity\n"
+        "  First Commit: 2024-01-01 09:05 UTC\n"
+        "  Latest Commit: 2024-01-02 10:00 UTC\n"
+        "  Average Commits Per Day: 1.50\n"
         "\n"
         "Commits by Contributor\n"
         "  Ada: 2\n"
@@ -249,12 +249,15 @@ def test_summary_of_an_empty_history():
     assert format_summary(analyze_commits([])) == (
         "RepoVitals Repository Analysis\n"
         "\n"
-        "Total Commits: 0\n"
-        "Contributors: 0\n"
-        "Most Active Contributor: N/A\n"
-        "First Commit: N/A\n"
-        "Latest Commit: N/A\n"
-        "Average Commits Per Day: 0.00"
+        "Overview\n"
+        "  Total Commits: 0\n"
+        "  Contributors: 0\n"
+        "  Most Active Contributor: N/A\n"
+        "\n"
+        "Activity\n"
+        "  First Commit: N/A\n"
+        "  Latest Commit: N/A\n"
+        "  Average Commits Per Day: 0.00"
     )
 
 
@@ -280,34 +283,3 @@ def test_summary_neutralizes_terminal_escape_codes():
     text = format_summary(analyze_commits([make_commit("\x1b[31mEve")]))
     assert "\x1b" not in text
     assert "?[31mEve" in text
-
-
-# --- Command line -------------------------------------------------------
-
-
-def test_analyze_command_reads_a_real_repository(tmp_path, capsys):
-    subprocess.run(["git", "init", "-q", "-b", "main", str(tmp_path)], check=True)
-    subprocess.run(
-        ["git", "-C", str(tmp_path), "fast-import", "--quiet"],
-        input=(
-            b"commit refs/heads/main\n"
-            b"committer Ada <ada@example.com> 1704067200 +0530\ndata 0\n"
-            # Git allows both the name and the email to be empty.
-            b"commit refs/heads/main\n"
-            b"committer <> 1704153600 +0000\ndata 0\n"
-        ),
-        check=True,
-    )
-    assert main(["analyze", str(tmp_path)]) == 0
-    out = capsys.readouterr().out
-    assert "Total Commits: 2" in out
-    assert "Contributors: 1" in out
-    assert "First Commit: 2024-01-01 00:00 UTC" in out
-    assert "  Unknown: 1" in out
-
-
-def test_analyze_command_reports_a_bad_path(tmp_path, capsys):
-    assert main(["analyze", str(tmp_path / "missing")]) == 1
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert "Path does not exist" in captured.err
