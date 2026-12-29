@@ -3,6 +3,7 @@
 The Git tests build real throwaway repositories, so they need Git installed.
 """
 
+import errno
 import importlib
 import os
 import re
@@ -217,6 +218,15 @@ def test_invalid_paths(workdir):
     for bad in (workdir / "missing", a_file, ""):
         with pytest.raises(RepositoryNotFoundError):
             iter_commits(bad)
+
+
+def test_inaccessible_path(workdir, monkeypatch):
+    def deny(self, **kwargs):
+        raise PermissionError(errno.EACCES, "Permission denied")
+
+    monkeypatch.setattr(git_parser.Path, "stat", deny)
+    with pytest.raises(RepositoryNotFoundError, match="Could not access .*denied"):
+        iter_commits(workdir)
 
 
 def test_directory_that_is_not_a_repository(workdir):

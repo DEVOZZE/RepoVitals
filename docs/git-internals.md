@@ -2,8 +2,9 @@
 
 > Research notes for RepoVitals. This document explains how Git stores
 > history, what each `git log` variant prints, where naive parsing breaks, and
-> the structured format and data model the parser will use.
-> **No parser is implemented yet.**
+> the structured format and data model behind the parser.
+> They were written before the parser; `src/git_parser.py` is the current
+> implementation. Changed files (section 5.2) are not implemented yet.
 
 All output below is real. It comes from two repositories:
 

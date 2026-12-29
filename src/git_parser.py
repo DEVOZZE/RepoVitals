@@ -13,6 +13,7 @@ The output format and its pitfalls are explained in ``docs/git-internals.md``.
 from __future__ import annotations
 
 import os
+import stat
 import subprocess
 import tempfile
 from collections.abc import Generator, Iterator
@@ -44,7 +45,7 @@ class GitParserError(Exception):
 
 
 class RepositoryNotFoundError(GitParserError):
-    """The path does not exist or is not a directory."""
+    """The path does not exist, is not a directory or cannot be accessed."""
 
 
 class NotAGitRepositoryError(GitParserError):
@@ -112,9 +113,16 @@ def validate_repository(path: str | os.PathLike[str]) -> Path:
     if not os.fspath(path):
         raise RepositoryNotFoundError("Repository path is empty")
     repo = Path(path)
-    if not repo.exists():
-        raise RepositoryNotFoundError(f"Path does not exist: {repo}")
-    if not repo.is_dir():
+    # Not Path.exists(): it raises or hides permission errors, depending on
+    # the Python version.
+    try:
+        mode = repo.stat().st_mode
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        raise RepositoryNotFoundError(f"Path does not exist: {repo}") from exc
+    except OSError as exc:
+        reason = exc.strerror or exc
+        raise RepositoryNotFoundError(f"Could not access {repo}: {reason}") from exc
+    if not stat.S_ISDIR(mode):
         raise RepositoryNotFoundError(f"Path is not a directory: {repo}")
     repo = repo.resolve()
 
