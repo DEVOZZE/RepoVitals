@@ -53,11 +53,13 @@ RepoVitals/
 │   ├── __init__.py      # Package metadata (version, author)
 │   ├── main.py          # CLI entry point (argparse)
 │   ├── git_parser.py    # Runs Git commands, parses raw output
-│   └── analyzer.py      # Computes insights from parsed data
+│   ├── analyzer.py      # Computes insights from parsed data
+│   └── exporter.py      # Builds and writes the JSON report
 ├── tests/
 │   ├── test_cli.py      # Command-line interface tests
 │   ├── test_parser.py   # Git parser tests
-│   └── test_analyzer.py # Analytics tests
+│   ├── test_analyzer.py # Analytics tests
+│   └── test_exporter.py # JSON export tests
 ├── sample_repo/         # Fixture repository for testing (planned)
 ├── docs/                # Design notes and documentation
 ├── requirements.txt     # Development dependencies
@@ -109,6 +111,70 @@ Commits by Month
   2026-12: 9
 ```
 
+### Export to JSON
+
+Add `--export` to also save the analysis, including every commit, as JSON. The
+normal report is still printed.
+
+```bash
+python -m src.main path/to/repository --export report.json
+python -m src.main . --export "../reports/my project.json"
+python -m src.main . --export report.json --force   # replace an existing file
+```
+
+An existing file is never replaced unless you add `--force`. Missing folders
+are not created. A shortened example of the file:
+
+```json
+{
+  "schema_version": 1,
+  "repository": {
+    "name": "RepoVitals",
+    "path": "/home/you/projects/RepoVitals"
+  },
+  "summary": {
+    "total_commits": 9,
+    "undated_commits": 0,
+    "contributor_count": 1,
+    "most_active_contributors": [
+      {"name": "DEVOZZE", "email": "you@example.com", "commits": 9, "is_known": true}
+    ],
+    "first_commit_at": "2026-12-21T15:19:00+00:00",
+    "latest_commit_at": "2026-12-27T05:08:00+00:00"
+  },
+  "contributors": [
+    {"name": "DEVOZZE", "email": "you@example.com", "commits": 9, "is_known": true}
+  ],
+  "commit_frequency": {
+    "average_per_day": 1.2857142857142858,
+    "by_month": [
+      {"month": "2026-12", "commits": 9}
+    ]
+  },
+  "commits": [
+    {
+      "hash": "62e7291...",
+      "parents": ["8f0e775...", "efac69e..."],
+      "author": {"name": "DEVOZZE", "email": "you@example.com"},
+      "authored_at": "2026-12-27T10:38:00+05:30",
+      "committer": {"name": "GitHub", "email": "noreply@github.com"},
+      "committed_at": "2026-12-27T10:38:00+05:30",
+      "subject": "Merge pull request #2",
+      "body": ""
+    }
+  ]
+}
+```
+
+- `most_active_contributors` is a list because contributors can be tied.
+- Summary dates are in UTC. Commit dates keep the offset Git recorded. A date
+  Git recorded incorrectly is `null`.
+- `is_known` is `false` for the group of commits that have no author details.
+- The file contains names, email addresses and a local path, so check it
+  before sharing it.
+
+### Scope and exit codes
+
 The report covers the history reachable from `HEAD`. Dates are author dates in
 UTC, and contributors are identified by email.
 
@@ -118,7 +184,7 @@ code tells scripts what happened:
 | Exit code | Meaning |
 |-----------|---------|
 | 0 | Success, including a repository with no commits |
-| 1 | The repository could not be analyzed (bad path, not a Git repository, Git missing) |
+| 1 | The repository could not be analyzed (bad path, not a Git repository, Git missing) or the JSON report could not be written |
 | 2 | Invalid command-line arguments |
 | 130 | Interrupted with Ctrl+C |
 
@@ -158,4 +224,5 @@ python -m pytest -v
 | Parsing | Commit history parser (`src/git_parser.py`) | ✅ Complete |
 | Analytics | Commit and contributor metrics (`src/analyzer.py`) | ✅ Complete |
 | CLI | Command-line interface (`src/main.py`) | ✅ Complete |
+| Export | JSON report export (`src/exporter.py`) | ✅ Complete |
 | Next | File activity and hotspots | ⏳ Planned |

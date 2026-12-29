@@ -1,5 +1,6 @@
 """Tests for the command-line interface: arguments, output and exit codes."""
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -98,6 +99,108 @@ def test_relative_path_is_shown_in_full(repo, capsys, monkeypatch):
 def test_empty_repository_is_not_an_error(repo, capsys):
     assert main([str(repo)]) == 0
     assert "Total Commits: 0" in capsys.readouterr().out
+
+
+# --- Export -------------------------------------------------------------
+
+
+def test_export_writes_json_and_keeps_the_normal_report(repo, tmp_path, capsys):
+    add_commits(repo)
+    assert main([str(repo)]) == 0
+    normal = capsys.readouterr().out
+
+    target = tmp_path / "my report.json"
+    assert main([str(repo), "--export", str(target)]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert captured.out == f"{normal}\nJSON report written to: {target.resolve()}\n"
+
+    report = json.loads(target.read_bytes())
+    assert report["repository"] == {"name": "my repo", "path": str(repo.resolve())}
+    assert report["summary"]["total_commits"] == len(report["commits"]) == 2
+    # The offset recorded by Git is kept for individual commits.
+    assert report["commits"][1]["authored_at"] == "2024-01-01T05:30:00+05:30"
+
+
+def test_export_of_an_empty_repository(repo, tmp_path):
+    target = tmp_path / "report.json"
+    assert main([str(repo), "--export", str(target)]) == 0
+    report = json.loads(target.read_bytes())
+    assert report["summary"]["total_commits"] == 0
+    assert report["commits"] == []
+
+
+def test_export_round_trips_contributors_and_unusual_messages(repo, tmp_path):
+    messages = [
+        'quotes " \' and back\\slash \\n',
+        "caf\u00e9 \u65e5\u672c\u8a9e \U0001f680",
+        "tab\there \x1b[31mescape\u2028",
+        "</script> {\"json\": null}\n\nbody line 1\n\nbody line 2",
+        "",
+    ]
+    authors = ["Jos\u00e9 <jose@example.com>", "Ada <ada@example.com>"]
+    stream = b""
+    for n, message in enumerate(messages):
+        data = message.encode("utf-8")
+        stream += b"commit refs/heads/main\ncommitter %s %d +0000\ndata %d\n%s\n" % (
+            authors[n % 2].encode("utf-8"), 1704067200 + n, len(data), data,
+        )
+    subprocess.run(
+        ["git", "-C", str(repo), "fast-import", "--quiet"], input=stream, check=True
+    )
+
+    target = tmp_path / "report.json"
+    assert main([str(repo), "--export", str(target)]) == 0
+    report = json.loads(target.read_bytes())
+
+    exported = [
+        c["subject"] + ("\n\n" + c["body"] if c["body"] else "")
+        for c in reversed(report["commits"])
+    ]
+    assert exported == messages
+    assert [(c["name"], c["commits"]) for c in report["contributors"]] == [
+        ("Jos\u00e9", 3), ("Ada", 2),
+    ]
+
+
+def test_export_replaces_an_existing_file_only_with_force(repo, tmp_path, capsys):
+    target = tmp_path / "report.json"
+    target.write_text("precious")
+    argv = [str(repo), "--export", str(target)]
+    assert_fails(argv, "already exists", capsys)
+    assert target.read_text() == "precious"
+
+    assert main([*argv, "--force"]) == 0
+    assert json.loads(target.read_bytes())["commits"] == []
+
+
+def test_export_to_an_unusable_path_is_reported(repo, tmp_path, capsys):
+    missing = tmp_path / "missing" / "report.json"
+    assert_fails([str(repo), "--export", str(missing)], "does not exist", capsys)
+    assert_fails([str(repo), "--export", str(tmp_path)], "is a directory", capsys)
+    assert_fails([str(repo), "--export", ""], "Export path is empty", capsys)
+
+
+def test_failed_analysis_does_not_create_an_export(tmp_path, capsys):
+    target = tmp_path / "report.json"
+    argv = [str(tmp_path / "missing"), "--export", str(target)]
+    assert_fails(argv, "Path does not exist", capsys)
+    assert not target.exists()
+
+
+@pytest.mark.parametrize(
+    "argv, message",
+    [
+        (["--export", "report.json"], "--export requires a repository"),
+        ([".", "--force"], "--force requires --export"),
+        ([".", "--export"], "expected one argument"),
+    ],
+)
+def test_incomplete_export_arguments_are_usage_errors(argv, message, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(argv)
+    assert exc.value.code == 2
+    assert message in capsys.readouterr().err
 
 
 # --- Errors -------------------------------------------------------------

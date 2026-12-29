@@ -28,7 +28,7 @@ def test_package_exposes_semantic_version():
     assert re.fullmatch(r"\d+\.\d+\.\d+", src.__version__)
 
 
-@pytest.mark.parametrize("module", ["src.main", "src.git_parser", "src.analyzer"])
+@pytest.mark.parametrize("module", ["src.main", "src.git_parser", "src.analyzer", "src.exporter"])
 def test_core_modules_are_importable(module):
     assert importlib.import_module(module) is not None
 
