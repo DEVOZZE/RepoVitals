@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from .analyzer import ContributorCommits, RepositoryAnalysis
-from .git_parser import Commit, Person
+from .models import Commit, Person
 
 SCHEMA_VERSION = 1
 
@@ -100,9 +100,12 @@ def write_report(
         return target.resolve()
     except FileExistsError as exc:
         raise ExportError(f"Export file already exists: {target}") from exc
-    except FileNotFoundError as exc:
-        raise ExportError(f"Export folder does not exist: {target.parent}") from exc
     except OSError as exc:
+        # Windows also reports a file name that is too long as "not found".
+        if isinstance(exc, FileNotFoundError) and not target.parent.is_dir():
+            raise ExportError(
+                f"Export folder does not exist: {target.parent}"
+            ) from exc
         reason = exc.strerror or exc
         raise ExportError(f"Could not write {target}: {reason}") from exc
 

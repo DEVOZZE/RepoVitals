@@ -152,6 +152,11 @@ def test_unusable_paths(tmp_path, overwrite):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_file_name_that_is_too_long(tmp_path):
+    with pytest.raises(ExportError, match="Could not write"):
+        write_report({}, tmp_path / ("a" * 300 + ".json"))
+
+
 def test_permission_error_is_reported(tmp_path, monkeypatch):
     def deny(*args, **kwargs):
         raise PermissionError(errno.EACCES, "Permission denied")

@@ -2,128 +2,116 @@
 
 > Turn a Git repository's history into engineering insight.
 
-RepoVitals is a command-line developer tool that analyzes Git repositories and
-extracts insights from commit history, contributors, branches, file activity,
-code hotspots, and overall repository health.
+RepoVitals is a command-line tool that reads the history of a local Git
+repository and reports who contributes, how often, and when. Results are shown
+as a short terminal report or saved as JSON for other tools.
 
-**Author:** [DEVOZZE](https://github.com/DEVOZZE)
+It needs only Python and Git: no other packages, no network access, and
+no changes to the repository it reads.
 
----
+**Author:** [DEVOZZE](https://github.com/DEVOZZE) ·
+**Version:** 0.1.0 ([changelog](CHANGELOG.md))
+
+![RepoVitals analyzing its own repository](docs/images/sample-output.png)
+
+## Contents
+
+- [Why RepoVitals?](#why-repovitals)
+- [Features](#features)
+- [Technology stack](#technology-stack)
+- [Installation](#installation)
+- [Usage](#usage)
+- [JSON export](#json-export)
+- [Architecture](#architecture)
+- [Testing](#testing)
+- [Current limitations](#current-limitations)
+- [Roadmap](#roadmap)
 
 ## Why RepoVitals?
 
-Every repository records how a codebase actually evolves: who changes what,
-how often, and where the churn concentrates. That data is rarely examined
-because `git log` output is hard to read at scale. RepoVitals turns it into
-structured insights a developer or team lead can act on.
+Every repository records how a codebase actually evolves. That data is rarely
+examined because `git log` output is hard to read at scale. RepoVitals turns it
+into structured insights a developer or team lead can act on.
 
-## Objectives
+## Features
 
-- Parse Git history reliably through the Git CLI, with no heavy dependencies.
-- Compute clear, verifiable metrics about contributors, files, and activity.
-- Surface risk signals such as hotspots and knowledge silos.
-- Export results as JSON for use in other tools and pipelines.
-- Stay modular, tested, and easy to extend one phase at a time.
+- **Commit totals and dates:** total commits, first and latest commit.
+- **Contributors:** commits per person, grouped by email, and the most active
+  contributor, including ties.
+- **Activity:** average commits per day and commits per month. Quiet months
+  are shown too.
+- **JSON export:** every metric plus the details of each commit.
+- **Safe with real histories:** merges, empty repositories, bare repositories,
+  non-English names, multi-line messages and broken dates are all handled.
+- **Suitable for scripts:** clear error messages and documented exit codes.
 
-## Planned Features
+## Technology stack
 
-| Area | Feature |
-|------|---------|
-| Commits | Commit counts, timelines, and activity over time |
-| Contributors | Per-author commits, lines changed, ownership |
-| Branches | Branch inventory, staleness, merge activity |
-| Files | Most-changed files and churn per file |
-| Hotspots | Files with high change frequency (likely risk areas) |
-| Health | A summary of repository health indicators |
-| Export | Machine-readable JSON reports |
-
-## Technology Stack
-
-- **Python 3.10+**: standard library only at runtime
-- **Git CLI**: the source of all repository data
-- **argparse**: command-line interface
-- **json**: data export
-- **pytest**: testing
-
-## Project Structure
-
-```
-RepoVitals/
-├── src/
-│   ├── __init__.py      # Package metadata (version, author)
-│   ├── main.py          # CLI entry point (argparse)
-│   ├── git_parser.py    # Runs Git commands, parses raw output
-│   ├── analyzer.py      # Computes insights from parsed data
-│   └── exporter.py      # Builds and writes the JSON report
-├── tests/
-│   ├── test_cli.py      # Command-line interface tests
-│   ├── test_parser.py   # Git parser tests
-│   ├── test_analyzer.py # Analytics tests
-│   └── test_exporter.py # JSON export tests
-├── sample_repo/         # Fixture repository for testing (planned)
-├── docs/                # Design notes and documentation
-├── requirements.txt     # Development dependencies
-└── .gitignore
-```
+| Part | Used for |
+|------|----------|
+| Python 3.10+ | Standard library only at runtime |
+| Git CLI | Source of all repository data |
+| pytest | Tests (development only) |
 
 ## Installation
 
-RepoVitals needs **Python 3.10+** and **Git** on your `PATH`. It has no other
-runtime dependencies, so cloning the repository is enough to run it.
+You need **Python 3.10+** and **Git** on your `PATH`. Nothing else has to be
+installed to run RepoVitals:
 
 ```bash
 git clone https://github.com/DEVOZZE/RepoVitals.git
 cd RepoVitals
-```
-
-## Usage
-
-Run these from the RepoVitals folder and pass the path of any local Git
-repository:
-
-```bash
-python -m src.main path/to/repository
-python -m src.main .            # the current directory
-python -m src.main --help
 python -m src.main --version
 ```
 
-Put quotes around a path that contains spaces. Example output:
+On some systems the command is `python3` instead of `python`.
 
-```text
-RepoVitals Repository Analysis
-Repository: /home/you/projects/RepoVitals
+## Usage
 
-Overview
-  Total Commits: 9
-  Contributors: 1
-  Most Active Contributor: DEVOZZE (9 commits)
-
-Activity
-  First Commit: 2026-12-21 15:19 UTC
-  Latest Commit: 2026-12-27 05:08 UTC
-  Average Commits Per Day: 1.29
-
-Commits by Contributor
-  DEVOZZE: 9
-
-Commits by Month
-  2026-12: 9
-```
-
-### Export to JSON
-
-Add `--export` to also save the analysis, including every commit, as JSON. The
-normal report is still printed.
+Run RepoVitals from its own folder and pass the path of any local Git
+repository. Put quotes around a path that contains spaces.
 
 ```bash
-python -m src.main path/to/repository --export report.json
-python -m src.main . --export "../reports/my project.json"
-python -m src.main . --export report.json --force   # replace an existing file
+python -m src.main path/to/repository
+python -m src.main .                                  # the current directory
+python -m src.main . --export report.json             # also save as JSON
+python -m src.main . --export report.json --force     # replace an existing file
 ```
 
-An existing file is never replaced unless you add `--force`. Missing folders
-are not created. A shortened example of the file:
+### Commands and options
+
+| Argument | Meaning |
+|----------|---------|
+| `repository` | Path to a local Git repository. Without it, the help is shown. |
+| `--export FILE` | Also write the analysis to `FILE` as JSON. |
+| `--force` | Let `--export` replace an existing file. |
+| `--version` | Show the version. |
+| `-h`, `--help` | Show the help. |
+
+### How to read the numbers
+
+- The report covers the history reachable from `HEAD`, including merge commits.
+- Dates are author dates in UTC.
+- Contributors are identified by email, ignoring upper and lower case.
+- The daily average covers every calendar day from the first commit to the
+  latest, including days without commits.
+
+### Exit codes
+
+The report goes to standard output and errors go to standard error.
+
+| Exit code | Meaning |
+|-----------|---------|
+| 0 | Success, including a repository with no commits |
+| 1 | The repository could not be analyzed, or a report could not be written |
+| 2 | Invalid command-line arguments |
+| 130 | Interrupted with Ctrl+C |
+
+## JSON export
+
+`--export` saves the analysis, including every commit, as UTF-8 JSON. An
+existing file is never replaced unless you add `--force`, and missing folders
+are not created. A shortened example:
 
 ```json
 {
@@ -168,27 +156,49 @@ are not created. A shortened example of the file:
 
 - `most_active_contributors` is a list because contributors can be tied.
 - Summary dates are in UTC. Commit dates keep the offset Git recorded. A date
-  Git recorded incorrectly is `null`.
+  that cannot be read is `null`.
 - `is_known` is `false` for the group of commits that have no author details.
-- The file contains names, email addresses and a local path, so check it
-  before sharing it.
+- `schema_version` changes when a key is renamed, removed or changes meaning.
 
-### Scope and exit codes
+**Privacy:** the file contains names, email addresses, commit messages and a
+local path. Check it before sharing it.
 
-The report covers the history reachable from `HEAD`. Dates are author dates in
-UTC, and contributors are identified by email.
+## Architecture
 
-The report goes to standard output and errors go to standard error. The exit
-code tells scripts what happened:
+Data moves one way, and each module has one job:
 
-| Exit code | Meaning |
-|-----------|---------|
-| 0 | Success, including a repository with no commits |
-| 1 | The repository could not be analyzed (bad path, not a Git repository, Git missing) or the JSON report could not be written |
-| 2 | Invalid command-line arguments |
-| 130 | Interrupted with Ctrl+C |
+```text
+Git CLI -> git_runner.py -> git_parser.py -> analyzer.py -> main.py      terminal report
+                                                        \-> exporter.py  JSON file
+```
 
-### Use from Python
+| Module | Responsibility |
+|--------|----------------|
+| `src/git_runner.py` | Starts Git safely and returns its output. The only module that creates a Git process. |
+| `src/git_parser.py` | Chooses the Git commands and turns their output into records: commits and refs. |
+| `src/models.py` | The records shared by every module: `Commit`, `Person` and `Ref`. |
+| `src/errors.py` | The errors raised when a repository cannot be read. |
+| `src/analyzer.py` | Computes metrics from commits and formats the terminal report. |
+| `src/exporter.py` | Builds the JSON document and writes the file. |
+| `src/main.py` | Handles arguments, output and exit codes. |
+
+The reasons behind this layout are in
+[docs/architecture.md](docs/architecture.md).
+
+```text
+RepoVitals/
+├── src/                     # The modules above
+├── tests/                   # One test file per module
+├── docs/
+│   ├── architecture.md      # Module layout and design decisions
+│   ├── git-internals.md     # How Git stores history, and why the parser works as it does
+│   ├── images/              # Pictures used in this README
+│   └── releases/            # Release notes
+├── CHANGELOG.md
+└── requirements.txt         # Development dependencies
+```
+
+The modules can also be used from Python:
 
 ```python
 from src.analyzer import analyze_commits
@@ -198,31 +208,52 @@ analysis = analyze_commits(iter_commits("path/to/repo"))
 print(analysis.total_commits, analysis.average_commits_per_day)
 ```
 
-## Development
+Branches, remote branches and tags can be listed too. They are not part of
+the report yet:
+
+```python
+from src.git_parser import get_refs
+
+for ref in get_refs("path/to/repo"):
+    print(ref.kind, ref.short_name, ref.commit, "(checked out)" if ref.is_head else "")
+```
+
+## Testing
 
 ```bash
 # 1. Create and activate a virtual environment
 python -m venv .venv
-# Windows (PowerShell)
-.venv\Scripts\Activate.ps1
-# macOS / Linux
-source .venv/bin/activate
+.venv\Scripts\Activate.ps1      # Windows (PowerShell)
+source .venv/bin/activate       # macOS / Linux
 
-# 2. Install development dependencies
+# 2. Install the development dependencies
 python -m pip install -r requirements.txt
 
 # 3. Run the tests
-python -m pytest -v
+python -m pytest
 ```
 
-## Development Status
+The parser and command-line tests create temporary Git repositories, so Git
+must be installed.
 
-| Phase | Description | Status |
-|-------|-------------|--------|
-| Day 1 | Project structure, CLI skeleton, tests, docs | ✅ Complete |
-| Research | Git internals research and extraction design ([docs/git-internals.md](docs/git-internals.md)) | ✅ Complete |
-| Parsing | Commit history parser (`src/git_parser.py`) | ✅ Complete |
-| Analytics | Commit and contributor metrics (`src/analyzer.py`) | ✅ Complete |
-| CLI | Command-line interface (`src/main.py`) | ✅ Complete |
-| Export | JSON report export (`src/exporter.py`) | ✅ Complete |
-| Next | File activity and hotspots | ⏳ Planned |
+## Current limitations
+
+- It runs from a clone. There is no `pip install` package yet.
+- Only commit metadata is analyzed, not changed files or lines.
+- Only history reachable from `HEAD` is covered. Other branches are not, and a
+  shallow clone gives results for the downloaded commits only.
+- A person who commits with two email addresses counts as two contributors.
+  `.mailmap` files are not applied.
+- The whole history is held in memory, which matters for very large
+  repositories.
+- `--force` replaces a file in place, so a failed write, such as on a full
+  disk, loses the old report.
+
+## Roadmap
+
+- File activity: most-changed files and churn
+- Hotspots: files with a high change frequency
+- Branches: inventory, staleness and merge activity
+- Ownership: lines changed per contributor and knowledge silos
+- A summary of repository health indicators
+- An installable package with a `repovitals` command

@@ -12,7 +12,9 @@ the JSON report in ``exporter``.
 from __future__ import annotations
 
 import argparse
+import errno
 import io
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -38,7 +40,7 @@ examples:
 
 exit codes:
   {EXIT_OK:<5}success
-  {EXIT_ERROR:<5}the repository could not be analyzed or the report not written
+  {EXIT_ERROR:<5}the repository could not be analyzed or a report not written
   {EXIT_USAGE:<5}invalid command-line arguments
   {EXIT_INTERRUPTED:<5}interrupted with Ctrl+C
 """
@@ -116,10 +118,32 @@ def _report(path: str, export: str | None, force: bool) -> int:
     # A redirected Windows console cannot encode every author name.
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors="replace")
-    print(format_summary(analysis, repository=str(repository)))
+    text = format_summary(analysis, repository=str(repository))
     if exported is not None:
-        print(f"\nJSON report written to: {exported}")
+        text += f"\n\nJSON report written to: {exported}"
+    return _print_report(text)
+
+
+def _print_report(text: str) -> int:
+    try:
+        # Flushed here, because an error at exit could no longer be handled.
+        print(text, flush=True)
+    except OSError as exc:
+        # Python flushes again at exit; this keeps it from failing again.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        if _is_closed_pipe(exc):
+            return EXIT_OK  # The reader, such as `head`, has seen enough.
+        reason = exc.strerror or exc
+        print(f"{PROG}: error: Could not print the report: {reason}", file=sys.stderr)
+        return EXIT_ERROR
     return EXIT_OK
+
+
+def _is_closed_pipe(exc: OSError) -> bool:
+    # Windows reports a closed pipe as an invalid argument.
+    return isinstance(exc, BrokenPipeError) or (
+        sys.platform == "win32" and exc.errno == errno.EINVAL
+    )
 
 
 if __name__ == "__main__":

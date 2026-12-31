@@ -2,8 +2,9 @@
 
 > Research notes for RepoVitals. This document explains how Git stores
 > history, what each `git log` variant prints, where naive parsing breaks, and
-> the structured format and data model the parser will use.
-> **No parser is implemented yet.**
+> the structured format and data model behind the parser.
+> They were written before the parser; `src/git_parser.py` is the current
+> implementation. Changed files (section 5.2) are not implemented yet.
 
 All output below is real. It comes from two repositories:
 
@@ -202,8 +203,8 @@ $ git branch -a -vv        # demo
 - Detached HEAD prints as `* (HEAD detached at ...)`.
 
 Verdict: also a human format. For branches use
-`git for-each-ref --format=... refs/heads refs/remotes` (planned for the
-branch phase). The fields there are explicit and nothing has to be stripped.
+`git for-each-ref --format=...`, which `get_refs()` in `src/git_parser.py`
+does. The fields there are explicit and nothing has to be stripped.
 
 ### 2.6 `git log --pretty=format:...`
 

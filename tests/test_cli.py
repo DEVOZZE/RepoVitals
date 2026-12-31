@@ -250,3 +250,26 @@ def test_exit_code_reaches_the_shell(tmp_path):
     assert result.returncode == 1
     assert "Path does not exist" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+def test_reader_that_stops_early_is_not_an_error(repo):
+    process = subprocess.Popen(
+        [sys.executable, "-m", "src.main", str(repo)],
+        cwd=PROJECT_ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    process.stdout.close()  # What `head` does, but without the timing.
+    with process.stderr:
+        assert process.stderr.read() == b""
+    assert process.wait() == 0
+
+
+@pytest.mark.skipif(not Path("/dev/full").exists(), reason="needs /dev/full")
+def test_output_that_cannot_be_written_is_reported(repo):
+    with open("/dev/full", "w") as full:
+        result = subprocess.run(
+            [sys.executable, "-m", "src.main", str(repo)],
+            cwd=PROJECT_ROOT, stdout=full, stderr=subprocess.PIPE, text=True,
+        )
+    assert result.returncode == 1
+    assert "Could not print the report: No space left" in result.stderr
+    assert "Exception ignored" not in result.stderr

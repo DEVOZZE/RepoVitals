@@ -1,7 +1,8 @@
 """Insight computation layer.
 
-Responsibility: take the structured data produced by ``git_parser`` and derive
-insights such as contributor activity, file hotspots, and repository health.
+Responsibility: take the records produced by ``git_parser`` (see ``models``)
+and derive insights such as commit totals, contributor activity and commit
+frequency.
 
 This module never calls Git directly. It works only on parsed data, which
 keeps it fast, deterministic, and easy to unit test.
@@ -25,7 +26,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 
-from .git_parser import Commit, Person
+from .models import Commit, Person
 
 UNKNOWN_AUTHOR = "Unknown"
 
