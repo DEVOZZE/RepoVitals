@@ -168,22 +168,29 @@ local path. Check it before sharing it.
 Data moves one way, and each module has one job:
 
 ```text
-Git CLI -> git_parser.py -> analyzer.py -> main.py      terminal report
-                                       \-> exporter.py  JSON file
+Git CLI -> git_runner.py -> git_parser.py -> analyzer.py -> main.py      terminal report
+                                                        \-> exporter.py  JSON file
 ```
 
 | Module | Responsibility |
 |--------|----------------|
-| `src/git_parser.py` | Runs Git and turns its output into `Commit` objects. The only module that calls Git. |
+| `src/git_runner.py` | Starts Git safely and returns its output. The only module that creates a Git process. |
+| `src/git_parser.py` | Chooses the Git commands and turns their output into records: commits and refs. |
+| `src/models.py` | The records shared by every module: `Commit`, `Person` and `Ref`. |
+| `src/errors.py` | The errors raised when a repository cannot be read. |
 | `src/analyzer.py` | Computes metrics from commits and formats the terminal report. |
 | `src/exporter.py` | Builds the JSON document and writes the file. |
 | `src/main.py` | Handles arguments, output and exit codes. |
+
+The reasons behind this layout are in
+[docs/architecture.md](docs/architecture.md).
 
 ```text
 RepoVitals/
 ├── src/                     # The modules above
 ├── tests/                   # One test file per module
 ├── docs/
+│   ├── architecture.md      # Module layout and design decisions
 │   ├── git-internals.md     # How Git stores history, and why the parser works as it does
 │   ├── images/              # Pictures used in this README
 │   └── releases/            # Release notes
@@ -199,6 +206,16 @@ from src.git_parser import iter_commits
 
 analysis = analyze_commits(iter_commits("path/to/repo"))
 print(analysis.total_commits, analysis.average_commits_per_day)
+```
+
+Branches, remote branches and tags can be listed too. They are not part of
+the report yet:
+
+```python
+from src.git_parser import get_refs
+
+for ref in get_refs("path/to/repo"):
+    print(ref.kind, ref.short_name, ref.commit, "(checked out)" if ref.is_head else "")
 ```
 
 ## Testing

@@ -13,14 +13,16 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import src
-from src import git_parser
+from src import git_parser, git_runner
 from src.git_parser import (
     GitCommandError,
     GitNotInstalledError,
     NotAGitRepositoryError,
     Person,
+    Ref,
     RepositoryNotFoundError,
     get_commits,
+    get_refs,
     iter_commits,
 )
 
@@ -29,7 +31,13 @@ def test_package_exposes_semantic_version():
     assert re.fullmatch(r"\d+\.\d+\.\d+", src.__version__)
 
 
-@pytest.mark.parametrize("module", ["src.main", "src.git_parser", "src.analyzer", "src.exporter"])
+@pytest.mark.parametrize(
+    "module",
+    [
+        "src.main", "src.git_parser", "src.git_runner", "src.models",
+        "src.errors", "src.analyzer", "src.exporter",
+    ],
+)
 def test_core_modules_are_importable(module):
     assert importlib.import_module(module) is not None
 
@@ -129,6 +137,43 @@ def test_merge_commit_and_all_refs(repo):
     merge = get_commits(repo)[0]
     assert merge.is_merge
     assert merge.parents == (main_tip, feature)
+
+
+def test_author_and_committer_identities_and_dates_differ(repo, monkeypatch):
+    # As after a rebase or a patch applied by someone else.
+    monkeypatch.setenv("GIT_AUTHOR_DATE", "2024-01-02T03:04:05-08:00")
+    monkeypatch.setenv("GIT_COMMITTER_NAME", "Rebaser")
+    monkeypatch.setenv("GIT_COMMITTER_EMAIL", "rebaser@example.com")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2024-03-04T05:06:07+09:00")
+    commit(repo, "rebased")
+
+    [parsed] = get_commits(repo)
+
+    assert parsed.author == Person("Test Author", "author@example.com")
+    assert parsed.committer == Person("Rebaser", "rebaser@example.com")
+    assert parsed.authored_at == datetime(
+        2024, 1, 2, 3, 4, 5, tzinfo=timezone(timedelta(hours=-8))
+    )
+    assert parsed.committed_at == datetime(
+        2024, 3, 4, 5, 6, 7, tzinfo=timezone(timedelta(hours=9))
+    )
+    assert parsed.committed_at.utcoffset() == timedelta(hours=9)
+
+
+def test_octopus_merge_keeps_every_parent_in_order(repo):
+    commit(repo, "base")
+    tips = []
+    for name in ("one", "two", "three"):
+        git(repo, "switch", "-q", "-c", name, "main")
+        tips.append(commit(repo, name))
+    git(repo, "switch", "-q", "main")
+    main_tip = commit(repo, "main work")
+    git(repo, "merge", "-q", "--no-ff", "-m", "octopus", *("one", "two", "three"))
+
+    merge = get_commits(repo)[0]
+
+    assert merge.is_merge and not merge.is_root
+    assert merge.parents == (main_tip, *tips)
 
 
 @pytest.mark.parametrize(
@@ -238,7 +283,7 @@ def test_git_not_installed(workdir, monkeypatch):
     def missing(*args, **kwargs):
         raise FileNotFoundError("git")
 
-    monkeypatch.setattr(git_parser.subprocess, "Popen", missing)
+    monkeypatch.setattr(git_runner.subprocess, "Popen", missing)
     with pytest.raises(GitNotInstalledError):
         iter_commits(workdir)
 
@@ -251,3 +296,114 @@ def test_corrupt_history_raises_instead_of_truncating(repo):
     blob.unlink()
     with pytest.raises(GitCommandError, match="git log failed"):
         get_commits(repo)
+
+
+# --- Refs ---------------------------------------------------------------
+
+
+def refs_by_name(repo):
+    return {ref.name: ref for ref in get_refs(repo)}
+
+
+def test_branches_and_the_checked_out_one(repo):
+    first = commit(repo, "first")
+    git(repo, "branch", "feature/login")
+    second = commit(repo, "second")
+
+    refs = get_refs(repo)
+
+    assert refs == [
+        Ref("refs/heads/feature/login", first, first),
+        Ref("refs/heads/main", second, second, is_head=True),
+    ]
+    assert [(r.kind, r.short_name) for r in refs] == [
+        ("branch", "feature/login"), ("branch", "main"),
+    ]
+
+
+def test_non_ascii_branch_names(repo):
+    tip = commit(repo, "first")
+    names = ["caf\u00e9", "line\u2028separator", "next\u0085line"]
+    for name in names:
+        git(repo, "branch", name)
+    short_names = [ref.short_name for ref in get_refs(repo)]
+    assert sorted(short_names) == sorted([*names, "main"])
+    assert {ref.commit for ref in get_refs(repo)} == {tip}
+
+
+def test_detached_head_marks_no_branch(repo):
+    commit(repo, "first")
+    git(repo, "switch", "-q", "--detach")
+    assert not any(ref.is_head for ref in get_refs(repo))
+
+
+def test_lightweight_and_annotated_tags_lead_to_the_commit(repo):
+    tip = commit(repo, "release")
+    git(repo, "tag", "light")
+    git(repo, "tag", "-a", "v1.0", "-m", "Version 1.0")
+    tag_object = git(repo, "rev-parse", "refs/tags/v1.0")
+
+    refs = refs_by_name(repo)
+
+    assert refs["refs/tags/light"] == Ref("refs/tags/light", tip, tip)
+    assert refs["refs/tags/v1.0"] == Ref("refs/tags/v1.0", tag_object, tip)
+    assert tag_object != tip
+    assert refs["refs/tags/v1.0"].kind == "tag"
+
+
+def test_tag_that_does_not_lead_to_a_commit(repo):
+    commit(repo, "first")
+    blob = git(repo, "hash-object", "-w", "--stdin", stdin=b"data")
+    git(repo, "tag", "a-file", blob)
+    assert refs_by_name(repo)["refs/tags/a-file"] == Ref("refs/tags/a-file", blob, None)
+
+
+def test_remote_branches_and_the_remote_head_alias(repo, tmp_path):
+    tip = commit(repo, "shared")
+    clone = tmp_path / "clone"
+    git(repo, "clone", "-q", str(repo), str(clone))
+
+    refs = refs_by_name(clone)
+
+    assert refs["refs/heads/main"].is_head
+    remote = refs["refs/remotes/origin/main"]
+    assert (remote.kind, remote.short_name, remote.commit) == ("remote", "origin/main", tip)
+    assert not remote.is_head
+    alias = refs["refs/remotes/origin/HEAD"]
+    assert alias.symbolic_target == "refs/remotes/origin/main"
+    assert alias.commit == tip
+
+
+def test_other_refs_are_listed_as_other(repo):
+    commit(repo, "first")
+    (repo / "file.txt").write_text("work in progress")
+    git(repo, "stash", "push", "-q", "--include-untracked")
+    assert refs_by_name(repo)["refs/stash"].kind == "other"
+
+
+def test_bare_repository_refs(repo, tmp_path):
+    tip = commit(repo, "one")
+    bare = tmp_path / "bare.git"
+    git(repo, "clone", "-q", "--bare", str(repo), str(bare))
+    assert get_refs(bare) == [Ref("refs/heads/main", tip, tip, is_head=True)]
+
+
+def test_empty_repository_has_no_refs(repo):
+    assert get_refs(repo) == []
+
+
+def test_refs_ignore_user_config(repo):
+    commit(repo, "first")
+    git(repo, "tag", "v1")
+    expected = get_refs(repo)
+    git(repo, "config", "color.ui", "always")
+    git(repo, "config", "tag.sort", "-refname")
+    git(repo, "config", "branch.sort", "-refname")
+    assert get_refs(repo) == expected
+
+
+def test_refs_of_an_invalid_path(workdir):
+    with pytest.raises(RepositoryNotFoundError):
+        get_refs(workdir / "missing")
+    with pytest.raises(NotAGitRepositoryError):
+        get_refs(workdir)

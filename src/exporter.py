@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from .analyzer import ContributorCommits, RepositoryAnalysis
-from .git_parser import Commit, Person
+from .models import Commit, Person
 
 SCHEMA_VERSION = 1
 

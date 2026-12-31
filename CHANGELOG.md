@@ -4,6 +4,24 @@ Notable changes to RepoVitals. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `get_refs()` lists branches, remote branches, tags and other refs, with the
+  checked-out branch, the commit an annotated tag points at, and aliases such
+  as `origin/HEAD`.
+- A `Ref` record, and a design document on the module layout
+  (`docs/architecture.md`).
+
+### Changed
+
+- Starting Git now happens in one module, `git_runner`, which every Git
+  command goes through and which also returns Git's output.
+- `Commit` and `Person` moved to a shared `models` module. Importing them
+  from `git_parser` still works, and the report and JSON export are
+  unchanged.
+
 ## [0.1.0] - 2026-12-29
 
 First public release.

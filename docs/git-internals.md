@@ -203,8 +203,8 @@ $ git branch -a -vv        # demo
 - Detached HEAD prints as `* (HEAD detached at ...)`.
 
 Verdict: also a human format. For branches use
-`git for-each-ref --format=... refs/heads refs/remotes` (planned for the
-branch phase). The fields there are explicit and nothing has to be stripped.
+`git for-each-ref --format=...`, which `get_refs()` in `src/git_parser.py`
+does. The fields there are explicit and nothing has to be stripped.
 
 ### 2.6 `git log --pretty=format:...`
 
