@@ -26,3 +26,7 @@ class GitNotInstalledError(GitParserError):
 
 class GitCommandError(GitParserError):
     """Git ran but failed, or produced output that could not be understood."""
+
+
+class RefNotFoundError(GitParserError):
+    """A branch or other ref that was asked for does not exist locally."""

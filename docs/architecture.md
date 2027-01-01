@@ -9,15 +9,15 @@ This document covers the Python side.
 Data moves one way. Each module depends only on the ones below it:
 
 ```text
-            main.py                 arguments, output, exit codes
-           /       \
-   analyzer.py   exporter.py        metrics and report | JSON document
-           \       /
-          git_parser.py             which Git commands, output -> records
-          /         \
-  git_runner.py    models.py        starting Git | Commit, Person, Ref
+                    main.py                      arguments, output, exit codes
+           /           |          \
+   analyzer.py   exporter.py   branch_analyzer.py   metrics and reports | JSON
+           \       /                   |
+          git_parser.py  <----  branch_parser.py    which Git commands, output -> records
+          /         \                  |
+  git_runner.py    models.py  <--------+            starting Git | records
           \
-        errors.py                   shared exception types
+        errors.py                                   shared exception types
 ```
 
 | Module | Responsibility | Never does |
@@ -26,7 +26,9 @@ Data moves one way. Each module depends only on the ones below it:
 | `errors.py` | The exception hierarchy, rooted at `GitParserError` | Anything else |
 | `git_runner.py` | Starts Git safely; returns exit code and bytes | Know about commits or refs |
 | `git_parser.py` | Chooses commands and formats; builds records | Start processes itself, compute metrics |
+| `branch_parser.py` | Branch commands; builds a `BranchSnapshot` | Interpret it, contact a remote, change a ref |
 | `analyzer.py` | Metrics and the terminal report | Call Git |
+| `branch_analyzer.py` | Staleness, merge status and the branch report | Call Git |
 | `exporter.py` | The JSON document and writing it | Call Git, compute metrics |
 | `main.py` | The command line | Contain logic the others own |
 
@@ -52,7 +54,8 @@ means the data is incomplete.
 
 ### 2. Models in their own module
 
-**Decision:** `Person`, `Commit` and `Ref` live in `models.py`.
+**Decision:** `Person`, `Commit`, `Ref` and the branch records
+(`HeadState`, `BranchTip`, `BranchSnapshot`) live in `models.py`.
 `git_parser` re-exports `Person` and `Commit`, so existing imports keep
 working.
 
@@ -102,14 +105,42 @@ what to do with them.
 release analysis need the commit, but the tag object hash is the ref's real
 value. A tag on a file or tree has no commit, and `None` says so honestly.
 
-### 6. Backward compatibility
+### 6. Branch analysis is split into extraction and interpretation
+
+**Decision:** `branch_parser` runs Git and returns a `BranchSnapshot` of
+facts: tips, dates, counts, ahead/behind, `HEAD`, remotes. `branch_analyzer`
+turns a snapshot into a `BranchAnalysis` (stale, merged, current, default)
+and formats it. `now` and the stale threshold are parameters.
+
+**Why:** the same split as `git_parser` and `analyzer`. Staleness and
+merge rules can be tested with hand-built snapshots and a fixed date, with
+no repository and no clock. Ahead and behind counts need Git's commit
+graph, so they are measured during extraction, against a base chosen by
+the caller; the analyzer only reads them.
+
+The commands, the default-branch rules and the edge cases are in
+[branch-analysis.md](branch-analysis.md).
+
+### 7. Nothing contacts a remote
+
+**Decision:** branch extraction uses only commands that read the local
+repository. It never fetches, and the report labels remote-tracking
+branches as "as of the last fetch".
+
+**Why:** an analysis tool that fetches changes the repository it reads, can
+hang on a password prompt or a dead network, and gives different answers
+for the same repository depending on when it ran. A test records which Git
+commands are started and fails if a network command appears.
+
+### 8. Backward compatibility
 
 - Every import used before keeps working: `from src.git_parser import
   Commit, Person, GitParserError, ...`.
 - `iter_commits`, `get_commits` and `validate_repository` keep their
   signatures and behavior.
 - The terminal report and the JSON document are byte-for-byte the same as
-  in v0.1.0, so `schema_version` stays 1.
+  in v0.1.0, so `schema_version` stays 1. The branch report is added only
+  with `--branches`.
 
 ## Known weaknesses, not yet addressed
 
@@ -120,8 +151,8 @@ These are deliberate leftovers, recorded so they are fixed on purpose:
   `analyze_commits` makes its own list too. Every metric that is added
   makes another pass. A single-pass design, where metrics consume one
   stream, will matter for very large repositories.
-- **Each extraction validates the repository again.** `get_commits` and
-  `get_refs` each run `rev-parse --git-dir`. That is one extra short process
+- **Each extraction validates the repository again.** `get_commits`,
+  `get_refs` and `get_branch_snapshot` each run `rev-parse --git-dir`. That is one extra short process
   per call: cheap now, worth a shared repository handle once there are many
   extractors.
 - **Test helpers are duplicated.** `test_parser.py`, `test_cli.py` and
