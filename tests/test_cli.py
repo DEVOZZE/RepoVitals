@@ -101,6 +101,53 @@ def test_empty_repository_is_not_an_error(repo, capsys):
     assert "Total Commits: 0" in capsys.readouterr().out
 
 
+# --- Branches -----------------------------------------------------------
+
+
+def test_branch_report_is_added_only_when_asked_for(repo, capsys):
+    add_commits(repo)
+    assert main([str(repo)]) == 0
+    normal = capsys.readouterr().out
+    assert "Branch Analysis" not in normal
+
+    assert main([str(repo), "--branches", "--stale-days", "30"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith(normal.rstrip("\n") + "\n\nBranch Analysis\n")
+    assert "  Total Local Branches: 1" in out
+    assert "  Current Branch: main" in out
+    assert "(no commits in 30 days)" in out
+    assert "  Remotes: none" in out
+
+
+def test_branch_report_for_an_empty_repository(repo, capsys):
+    assert main([str(repo), "--branches"]) == 0
+    assert "  Current Branch: main (no commits yet)" in capsys.readouterr().out
+
+
+def test_unknown_base_fails_before_anything_is_exported(repo, tmp_path, capsys):
+    add_commits(repo)
+    target = tmp_path / "report.json"
+    argv = [str(repo), "--branches", "--base", "nope", "--export", str(target)]
+    assert_fails(argv, "No local or remote-tracking branch named 'nope'", capsys)
+    assert not target.exists()
+
+
+@pytest.mark.parametrize(
+    "argv, message",
+    [
+        ([".", "--base", "main"], "--base requires --branches"),
+        ([".", "--stale-days", "9"], "--stale-days requires --branches"),
+        ([".", "--branches", "--stale-days", "0"], "must be at least 1"),
+        ([".", "--branches", "--stale-days", "soon"], "not a whole number"),
+    ],
+)
+def test_invalid_branch_arguments_are_usage_errors(argv, message, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(argv)
+    assert exc.value.code == 2
+    assert message in capsys.readouterr().err
+
+
 # --- Export -------------------------------------------------------------
 
 

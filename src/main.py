@@ -5,8 +5,9 @@ Run from the project root with:
     python -m src.main path/to/repository
 
 This module only handles arguments, output streams and exit codes. Reading
-Git belongs in ``git_parser``; metrics and their formatting in ``analyzer``;
-the JSON report in ``exporter``.
+Git belongs in ``git_parser`` and ``branch_parser``; metrics and their
+formatting in ``analyzer`` and ``branch_analyzer``; the JSON report in
+``exporter``.
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ from pathlib import Path
 
 from . import __version__
 from .analyzer import analyze_commits, format_summary
+from .branch_analyzer import DEFAULT_STALE_DAYS, analyze_branches, format_branch_report
+from .branch_parser import get_branch_snapshot
 from .exporter import ExportError, build_report, write_report
 from .git_parser import GitParserError, get_commits
 
@@ -37,6 +40,9 @@ examples:
   python -m src.main path/to/repository   analyze another repository
   python -m src.main . --export report.json
                                           also save the analysis as JSON
+  python -m src.main . --branches         also analyze branches
+  python -m src.main . --branches --base develop --stale-days 30
+                                          compare with develop, stale after 30 days
 
 exit codes:
   {EXIT_OK:<5}success
@@ -72,6 +78,24 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="let --export replace an existing file",
     )
+    branches = parser.add_argument_group("branch analysis")
+    branches.add_argument(
+        "--branches",
+        action="store_true",
+        help="also analyze local and remote-tracking branches (never fetches)",
+    )
+    branches.add_argument(
+        "--base",
+        metavar="BRANCH",
+        help="branch to compare the others with; default: the default branch",
+    )
+    branches.add_argument(
+        "--stale-days",
+        metavar="DAYS",
+        type=_positive_int,
+        default=None,
+        help=f"days without commits before a branch is stale (default {DEFAULT_STALE_DAYS})",
+    )
     parser.add_argument(
         "--version",
         action="version",
@@ -90,6 +114,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.force and args.export is None:
         parser.error("--force requires --export")
+    for option, value in (("--base", args.base), ("--stale-days", args.stale_days)):
+        if value is not None and not args.branches:
+            parser.error(f"{option} requires --branches")
     # Not a truth test: an empty path is a mistake to report, not a missing one.
     if args.repository is None:
         if args.export is not None:
@@ -97,7 +124,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return EXIT_OK
     try:
-        return _report(args.repository, args.export, args.force)
+        return _report(args)
     except (GitParserError, ExportError) as exc:
         print(f"{PROG}: error: {exc}", file=sys.stderr)
         return EXIT_ERROR
@@ -106,9 +133,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_INTERRUPTED
 
 
-def _report(path: str, export: str | None, force: bool) -> int:
+def _report(args: argparse.Namespace) -> int:
+    path, export, force = args.repository, args.export, args.force
     commits = get_commits(path)
     analysis = analyze_commits(commits)
+    # Read before exporting, so an unknown --base leaves no file behind.
+    branches = None
+    if args.branches:
+        snapshot = get_branch_snapshot(path, base=args.base)
+        stale_days = args.stale_days or DEFAULT_STALE_DAYS
+        branches = analyze_branches(snapshot, stale_days=stale_days)
     repository = Path(path).resolve()
     # Exported first, so a failure leaves standard output empty.
     exported = None
@@ -119,9 +153,21 @@ def _report(path: str, export: str | None, force: bool) -> int:
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors="replace")
     text = format_summary(analysis, repository=str(repository))
+    if branches is not None:
+        text += "\n\n" + format_branch_report(branches)
     if exported is not None:
         text += f"\n\nJSON report written to: {exported}"
     return _print_report(text)
+
+
+def _positive_int(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a whole number: {value!r}") from None
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, not {number}")
+    return number
 
 
 def _print_report(text: str) -> int:

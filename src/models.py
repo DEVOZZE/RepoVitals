@@ -25,6 +25,22 @@ _REF_PREFIXES: tuple[tuple[str, RefKind], ...] = (
 )
 
 
+def ref_kind(name: str) -> RefKind:
+    """The kind of ref a full name such as ``refs/heads/main`` stands for."""
+    for prefix, kind in _REF_PREFIXES:
+        if name.startswith(prefix):
+            return kind
+    return "other"
+
+
+def ref_short_name(name: str) -> str:
+    """A full ref name without its namespace, such as ``origin/main``."""
+    for prefix, _ in _REF_PREFIXES:
+        if name.startswith(prefix):
+            return name[len(prefix) :]
+    return name.removeprefix("refs/")
+
+
 @dataclass(frozen=True, slots=True)
 class Person:
     """An author or committer identity as recorded in the commit."""
@@ -99,19 +115,94 @@ class Ref:
 
     @property
     def kind(self) -> RefKind:
-        for prefix, kind in _REF_PREFIXES:
-            if self.name.startswith(prefix):
-                return kind
-        return "other"
+        return ref_kind(self.name)
 
     @property
     def short_name(self) -> str:
         """The name without its namespace, such as ``main`` or ``origin/main``."""
-        for prefix, _ in _REF_PREFIXES:
-            if self.name.startswith(prefix):
-                return self.name[len(prefix) :]
-        return self.name.removeprefix("refs/")
+        return ref_short_name(self.name)
 
     @property
     def is_symbolic(self) -> bool:
         return self.symbolic_target is not None
+
+
+@dataclass(frozen=True, slots=True)
+class HeadState:
+    """Where ``HEAD`` points.
+
+    ``branch`` is the full name of the checked-out branch, or ``None`` when
+    ``HEAD`` is detached. ``commit`` is the commit ``HEAD`` resolves to, or
+    ``None`` when the branch has no commits yet, as in an empty repository.
+    """
+
+    branch: str | None
+    commit: str | None
+
+    @property
+    def is_detached(self) -> bool:
+        return self.branch is None and self.commit is not None
+
+    @property
+    def is_unborn(self) -> bool:
+        """Whether ``HEAD`` names a branch that has no commits yet."""
+        return self.branch is not None and self.commit is None
+
+
+@dataclass(frozen=True, slots=True)
+class BranchTip:
+    """One local or remote-tracking branch, as Git reports it locally.
+
+    ``committed_at`` is the committer date of the tip commit: when the branch
+    last received a commit, including one rewritten by a rebase.
+    ``commit_count`` counts every commit reachable from the tip. ``ahead``
+    and ``behind`` compare the branch with the base branch of the snapshot,
+    and are ``None`` for the base itself or when there is no base to compare
+    with. Every value comes from local data: for a remote-tracking branch it
+    is what the last fetch recorded, not what the remote holds now.
+    """
+
+    name: str
+    commit: str | None
+    committed_at: datetime | None
+    is_head: bool = False
+    commit_count: int | None = None
+    ahead: int | None = None
+    behind: int | None = None
+
+    @property
+    def kind(self) -> RefKind:
+        return ref_kind(self.name)
+
+    @property
+    def short_name(self) -> str:
+        """The name without its namespace, such as ``main`` or ``origin/main``."""
+        return ref_short_name(self.name)
+
+
+# How the default branch was found; see ``branch_parser.find_default_branch``.
+DefaultSource = Literal[
+    "remote HEAD", "init.defaultBranch", "conventional name", "only branch"
+]
+
+
+@dataclass(frozen=True, slots=True)
+class BranchSnapshot:
+    """Every branch fact read from one repository, without interpretation.
+
+    ``branches`` holds local branches and remote-tracking branches, sorted by
+    full name. Symbolic aliases such as ``refs/remotes/origin/HEAD`` are left
+    out; the one that names the default branch is reflected in
+    ``default_branch``. ``default_source`` says how the default was found.
+    ``base`` is the full name of the branch the others were compared with.
+    ``remotes`` lists the configured remotes, even those never fetched.
+    ``is_shallow`` is true for a shallow clone, whose counts are incomplete.
+    """
+
+    head: HeadState
+    branches: tuple[BranchTip, ...]
+    remotes: tuple[str, ...] = ()
+    default_branch: str | None = None
+    default_source: DefaultSource | None = None
+    base: str | None = None
+    is_shallow: bool = False

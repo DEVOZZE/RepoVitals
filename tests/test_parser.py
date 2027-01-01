@@ -36,6 +36,7 @@ def test_package_exposes_semantic_version():
     [
         "src.main", "src.git_parser", "src.git_runner", "src.models",
         "src.errors", "src.analyzer", "src.exporter",
+        "src.branch_parser", "src.branch_analyzer",
     ],
 )
 def test_core_modules_are_importable(module):

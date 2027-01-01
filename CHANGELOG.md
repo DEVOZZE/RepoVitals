@@ -8,6 +8,16 @@ Notable changes to RepoVitals. The format follows
 
 ### Added
 
+- Branch analysis with `--branches`: local and remote-tracking branches,
+  the current branch or a detached `HEAD`, the default branch (and how it
+  was found), commits per branch, commits ahead of and behind a base
+  branch, last activity, stale branches and branches fully merged into the
+  base. It reads local data only and never fetches or changes a ref.
+- `--base BRANCH` to choose the comparison branch and `--stale-days DAYS`
+  to set the inactivity threshold (default 90).
+- `branch_parser` and `branch_analyzer` modules, usable from Python, and a
+  document on the commands and rules (`docs/branch-analysis.md`).
+
 - `get_refs()` lists branches, remote branches, tags and other refs, with the
   checked-out branch, the commit an annotated tag points at, and aliases such
   as `origin/HEAD`.
